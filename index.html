@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8"><title>Cloak</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:var(--c);font:14px Consolas,'DejaVu Sans Mono',monospace}
+button,input,select{font:inherit;color:var(--c);background:#000;border:1px solid var(--c);padding:8px 12px}button{cursor:pointer}button{transition:.2s}button:hover{background:var(--c);color:#000;transform:translateY(-2px)}button:active{transform:scale(.95)}
+header{display:flex;gap:10px;padding:16px;justify-content:center;flex-wrap:wrap}#url{width:280px}
+#chain{position:relative;height:350px;max-width:1100px;margin:0 auto}#chain svg{position:absolute;width:100%;height:100%}
+path{fill:none;stroke:var(--c);stroke-width:2;vector-effect:non-scaling-stroke;stroke-dasharray:4 8;opacity:.45}
+.live path{opacity:1;stroke-dasharray:14 8;animation:flow 1s linear infinite}.busy path{opacity:1;animation:flow .3s linear infinite}@keyframes flow{to{stroke-dashoffset:-44}}
+.node{position:absolute;width:180px;transform:translateX(-50%);text-align:center}.node select{width:160px}
+.dot{width:96px;height:96px;border:2px solid var(--c);background:#000;border-radius:50%;margin:12px auto;display:flex;align-items:center;justify-content:center;font-size:24px;transition:.4s}
+.node.on .dot{background:var(--c);color:#000;animation:pop .6s,glow 2.4s .6s infinite}.busy .dot{animation:spin 1.2s linear infinite;border-style:dashed}
+@keyframes pop{0%{transform:scale(.5)}60%{transform:scale(1.18)}}@keyframes glow{50%{box-shadow:0 0 28px var(--c)}}@keyframes spin{to{transform:rotate(360deg)}}
+.ip{height:20px}tr{animation:in .4s both}@keyframes in{from{opacity:0;transform:translateX(-14px)}}
+#bottom{border-top:2px solid var(--c);display:grid;grid-template-columns:1fr 320px}section{padding:16px}section+section{border-left:1px solid var(--c)}
+td{padding:4px 12px 4px 0;vertical-align:top;word-break:break-all}label{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}label select,label input[type=text]{width:180px}
+</style>
+<header><button id="open">Открыть браузер</button><input id="url" value="check.torproject.org"><button id="test">Запустить тест</button></header>
+<div id="chain"><svg viewBox="0 0 100 350" preserveAspectRatio="none"><path d="M0 246H18"/><path d="M18 246C30 246 36 116 50 116"/><path d="M50 116C64 116 70 246 82 246"/></svg></div>
+<header><button id="connect">Подключить Tor</button><button id="off">Отключить</button><button id="new">Новая личность</button></header>
+<div id="bottom"><section><p id="info">Не подключено</p><table id="data"></table></section>
+<section>
+<label>Цвет<input id="color" type="color" value="#ffffff"></label>
+<label>Система<select id="os"><option value="windows">Windows</option><option value="linux">Linux</option><option value="mac">macOS</option></select></label>
+<label>Язык<select id="lang"><option>en-US</option><option>en-GB</option><option>de-DE</option><option>fr-FR</option><option>ru-RU</option></select></label>
+<label>Часовой пояс<select id="tz"><option>UTC</option><option>America/New_York</option><option>Europe/Berlin</option><option>Europe/London</option><option>Asia/Tokyo</option></select></label>
+<label>Экран<select id="screen"><option>1920x1080</option><option>1366x768</option><option>1536x864</option><option>2560x1440</option></select></label>
+<label>Ядра<select id="cores"><option>4</option><option selected>8</option><option>16</option></select></label>
+<label>JavaScript<input id="js" type="checkbox" checked></label>
+<label>Свой прокси<input id="proxy" type="text" placeholder="socks5://host:port"></label>
+<button id="useProxy">Подключить прокси</button>
+</section></div>
+<script>
+const $=i=>document.getElementById(i),el=(t,p,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;p.append(e);return e};
+const codes=['us','de','nl','fr','ch','se','gb','fi','no','ca','at','pl','ro'],names=new Intl.DisplayNames('ru',{type:'region'});
+const nodes=['Вход','Середина','Выход'].map((title,i)=>{
+  const n=el('div',$('chain'));n.className='node';n.style.cssText=`left:${[18,50,82][i]}%;top:${[130,0,130][i]}px`;el('div',n,title);
+  const s=el('select',n);s.add(new Option('Любая страна',''));codes.forEach(c=>s.add(new Option(names.of(c.toUpperCase()),c)));
+  const dot=el('div',n,'?');dot.className='dot';const ip=el('div',n,'');ip.className='ip';
+  return{n,s,dot,ip};
+});
+const row=(k,v,ok)=>{const tr=el('tr',$('data'));el('td',tr,k);el('td',tr,v);el('td',tr,ok===undefined?'':ok?'[ok]':'[!!]')};
+function render(v){
+  $('info').textContent=v.info;$('data').textContent='';$('chain').className=$('chain').dataset.live=v.ok?'live':'';
+  nodes.forEach((x,i)=>{const h=v.hops[i];x.n.classList.toggle('on',!!h);x.dot.textContent=h?h.cc:'?';x.ip.textContent=h?h.ip:'';if(h)row(['Вход','Середина','Выход'][i],`${h.name}  ${h.ip}  ${h.cc}`)});
+  (v.rows||[]).forEach(r=>row(...r));
+}
+const opts=()=>({url:$('url').value.trim(),os:$('os').value,lang:$('lang').value,tz:$('tz').value,screen:$('screen').value,cores:$('cores').value,js:$('js').checked});
+let busy=false;
+const paint=c=>{document.documentElement.style.setProperty('--c',c);$('color').value=c;localStorage.setItem('color',c)};
+paint(localStorage.getItem('color')||'#ffffff');$('color').oninput=()=>paint($('color').value);
+async function run(cmd,arg){
+  if(busy)return;busy=true;$('info').textContent='Подождите...';if(cmd!=='browse')$('chain').className='busy';
+  const r=await api(cmd,arg);busy=false;$('chain').className=$('chain').dataset.live||'';
+  if(r.error)$('info').textContent=r.error;else if(r.v)render(r.v);else $('info').textContent='Браузер открыт';
+}
+$('connect').onclick=()=>run('connect',nodes.map(x=>x.s.value));
+$('off').onclick=()=>run('disconnect');
+$('new').onclick=()=>run('identity');
+$('open').onclick=()=>run('browse',opts());
+$('test').onclick=()=>run('test',opts());
+$('useProxy').onclick=()=>run('ownProxy',$('proxy').value.trim());
+setInterval(async()=>{if(!busy){const r=await api('status');if(r.v&&!r.v.ok&&r.v.info!=='Не подключено')render(r.v)}},30000);
+</script>
