@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+[ "$(uname -m)" = x86_64 ] || { echo "Нужна архитектура x86_64"; exit 1; }
+D="$HOME/.local/share/cloak"; V=37.2.0; F="electron-v$V-linux-x64.zip"; U="https://github.com/electron/electron/releases/download/v$V"
+mkdir -p "$D/app" "$HOME/.local/bin" "$HOME/.local/share/applications"
+curl -fsSL https://github.com/cdflow/cloak/archive/refs/heads/main.tar.gz | tar -xz -C "$D/app" --strip-components=1
+if [ ! -x "$D/electron/electron" ]; then
+  curl -fL -o "$D/$F" "$U/$F"
+  (cd "$D" && curl -fsSL "$U/SHASUMS256.txt" | grep "[ *]$F\$" | sha256sum -c -)
+  unzip -q -o "$D/$F" -d "$D/electron"; rm "$D/$F"
+fi
+FLAGS=""
+[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" != 1 ] || { FLAGS=--no-sandbox; echo "Внимание: запуск без песочницы"; }
+cat > "$HOME/.local/bin/cloak" <<END
+#!/bin/sh
+[ "\$1" = tor ] && ELECTRON_RUN_AS_NODE=1 exec "$D/electron/electron" "$D/app/cli.js" "\$@"
+exec "$D/electron/electron" "$D/app" $FLAGS "\$@"
+END
+chmod +x "$HOME/.local/bin/cloak"
+printf '[Desktop Entry]\nType=Application\nName=Cloak\nExec="%s/.local/bin/cloak"\nTerminal=false\nCategories=Network;\n' "$HOME" > "$HOME/.local/share/applications/cloak.desktop"
+"$HOME/.local/bin/cloak" tor get || echo "Tor не скачался, повторите позже: cloak tor get"
+echo "Готово. Запуск: cloak"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Добавьте ~/.local/bin в PATH";; esac

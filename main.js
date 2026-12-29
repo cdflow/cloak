@@ -1,7 +1,6 @@
 const {app,BrowserWindow,session,ipcMain}=require('electron');
-const fs=require('fs'),path=require('path'),os=require('os'),net=require('net'),{spawn,execFile}=require('child_process');
-const D=path.join(os.homedir(),'.cloak'),win32=process.platform==='win32';
-const bin=path.join(D,'tor','tor',win32?'tor.exe':'tor');
+const fs=require('fs'),path=require('path'),net=require('net'),{spawn}=require('child_process');
+const T=require('./tor'),{D,bin}=T;
 const SOCKS='socks5://127.0.0.1:9250';
 let tor=null,proxy=null,armed=false,win;
 const anon=new Set();
@@ -52,16 +51,14 @@ async function setProxy(p){
   for(const n of ['probe',...anon]){await route(S(n));await S(n).closeAllConnections()}
 }
 const stopTor=()=>{if(tor)tor.kill();tor=null};
-const getTor=()=>new Promise((ok,no)=>execFile(win32?'powershell.exe':'sh',win32?['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'tor.ps1'),'get']:[path.join(__dirname,'tor.sh'),'get'],{timeout:600000},e=>e?no(Error('Не удалось скачать Tor')):ok()));
 async function connect(nodes){
-  await setProxy(null);stopTor();
-  if(!fs.existsSync(bin))await getTor();
+  await setProxy(null);stopTor();await T.stop();
+  if(!fs.existsSync(bin))await T.get();
   fs.mkdirSync(path.join(D,'data'),{recursive:true,mode:0o700});
-  const args=['--SocksPort','9250','--ControlPort','9251','--CookieAuthentication','1','--ConfluxEnabled','0',
-    '--DataDirectory',path.join(D,'data'),'--GeoIPFile',path.join(D,'tor','data','geoip'),'--GeoIPv6File',path.join(D,'tor','data','geoip6')];
+  const args=[...T.args(),'--ControlPort','9251','--CookieAuthentication','1','--ConfluxEnabled','0'];
   ['EntryNodes','MiddleNodes','ExitNodes'].forEach((k,i)=>{if(/^[a-z]{2}$/.test(nodes[i]))args.push('--'+k,`{${nodes[i]}}`)});
   if(nodes.some(Boolean))args.push('--StrictNodes','1');
-  const p=tor=spawn(bin,args,{env:{...process.env,LD_LIBRARY_PATH:path.dirname(bin)}});
+  const p=tor=spawn(bin,args,{env:T.env()});
   await new Promise((ok,no)=>{
     const t=setTimeout(()=>no(Error('Tor не подключился за 2 минуты. Попробуйте другие страны')),120000);
     p.stdout.on('data',d=>{if(String(d).includes('Bootstrapped 100%')){clearTimeout(t);ok()}});
